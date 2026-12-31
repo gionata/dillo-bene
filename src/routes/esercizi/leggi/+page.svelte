@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { readAloudTexts } from '../../../lib/config';
 	import {
@@ -19,8 +19,10 @@
 		HARPER_WASM_MB
 	} from '../../../lib/harper';
 	import type { GrammarIssue, GrammarSuggestion } from '../../../lib/harper';
+	import { SpeechPlayer, speechUnsupportedReason, wordSpans } from '../../../lib/speech';
 
 	const text = readAloudTexts[0];
+	const textWords = wordSpans(text.text);
 
 	type Phase = 'idle' | 'loading' | 'ready' | 'recording' | 'transcribing' | 'done';
 
@@ -43,6 +45,14 @@
 	let recorder: Recorder | null = null;
 	let timer: ReturnType<typeof setInterval> | null = null;
 
+	// Ascolto del modello con la voce di sistema.
+	let speaker: SpeechPlayer | null = null;
+	let speaking = $state(false);
+	let speakingLoading = $state(false);
+	let activeWord = $state<number | null>(null);
+	let speechError = $state<string | null>(null);
+	let speechSupported = $state(true);
+
 	function stopTimer() {
 		if (timer !== null) {
 			clearInterval(timer);
@@ -50,13 +60,62 @@
 		}
 	}
 
+	function stopListening() {
+		speaker?.stop();
+		speaking = false;
+		activeWord = null;
+	}
+
+	onMount(() => {
+		const reason = speechUnsupportedReason();
+		if (reason) {
+			speechSupported = false;
+			speechError = reason;
+		}
+	});
+
 	onDestroy(() => {
 		stopTimer();
+		stopListening();
 		recorder?.dispose();
 		recorder = null;
 		engine?.dispose();
 		engine = null;
 	});
+
+	/** Legge il testo atteso con la voce di sistema (modello corretto). */
+	async function listenModel() {
+		if (speaking) {
+			stopListening();
+			return;
+		}
+		speechError = null;
+		speakingLoading = true;
+		try {
+			speaker ??= new SpeechPlayer();
+			await speaker.speak(text.text, {
+				onWord: (i) => {
+					activeWord = i;
+				},
+				onEnd: () => {
+					speaking = false;
+					activeWord = null;
+				},
+				onError: (m) => {
+					speechError = m;
+					speaking = false;
+					activeWord = null;
+				}
+			});
+			speaking = true;
+		} catch (err) {
+			speechError = err instanceof Error ? err.message : 'La lettura non è partita.';
+			speaking = false;
+			activeWord = null;
+		} finally {
+			speakingLoading = false;
+		}
+	}
 
 	async function loadEngine() {
 		error = null;
@@ -85,6 +144,7 @@
 		error = null;
 		result = null;
 		comparison = null;
+		stopListening();
 		try {
 			recorder = await Recorder.start();
 		} catch (err) {
@@ -134,6 +194,7 @@
 		comparison = null;
 		transcribeDone = 0;
 		elapsed = 0;
+		stopListening();
 		harperPhase = 'idle';
 		harperError = null;
 		harperIssues = null;
@@ -202,8 +263,28 @@
 
 <section class="testo" aria-label="Testo da leggere">
 	<h2>{text.title} <span class="livello">Livello {text.level}</span></h2>
-	<p class="inglese" lang="en">{text.text}</p>
+	<p class="inglese" lang="en">{#each textWords as w, i}<span
+				class="parola-letta {activeWord === i ? 'attiva' : ''}">{w.text}</span
+			>{' '}{/each}</p>
 	<p class="traduzione">{text.translation}</p>
+	{#if speechSupported}
+		<button onclick={listenModel} disabled={speakingLoading}>
+			{speaking
+				? '■ Ferma l’ascolto'
+				: speakingLoading
+					? 'Caricamento voce…'
+					: '▶ Ascolta il modello'}
+		</button>
+		<p class="nota">
+			Ascolta la pronuncia corretta prima di leggere, oppure dopo, per
+			confrontarla con la tua. La parola pronunciata si evidenzia mentre viene letta.
+		</p>
+		{#if speechError}
+			<p class="errore" role="alert">{speechError}</p>
+		{/if}
+	{:else if speechError}
+		<p class="nota">{speechError}</p>
+	{/if}
 </section>
 
 {#if error}
@@ -276,8 +357,11 @@
 				<span class="parola omessa">barrata: omessa</span>
 			</p>
 			<p class="confronto" lang="en">
-				{#each comparison.aligned as w}
-					<span class="parola {w.status}" title={w.said ? `Detto: ${w.said}` : 'Non detta'}>
+				{#each comparison.aligned as w, i}
+					<span
+						class="parola {w.status} {activeWord === i ? 'parlata' : ''}"
+						title={w.said ? `Detto: ${w.said}` : 'Non detta'}
+					>
 						{w.expected}{#if w.status === 'substituted'} <small>→ {w.said}</small>{/if}
 					</span>{' '}
 				{/each}
@@ -285,6 +369,24 @@
 			{#if comparison.added.length > 0}
 				<p>Parole in più rispetto al testo: <strong>{comparison.added.join(', ')}</strong></p>
 			{/if}
+		{/if}
+
+		<h3>Ascolta come si dice</h3>
+		<p>
+			Riascolta la versione corretta del testo e confrontala con come l’hai
+			detta tu, poi riprova con lo stesso testo.
+		</p>
+		{#if speechSupported}
+			<button onclick={listenModel} disabled={speakingLoading}>
+				{speaking
+					? '■ Ferma l’ascolto'
+					: speakingLoading
+						? 'Caricamento voce…'
+						: '▶ Ascolta come si dice'}
+			</button>
+		{/if}
+		{#if speechError}
+			<p class="errore" role="alert">{speechError}</p>
 		{/if}
 
 		<h3>Grammatica (Harper, in locale)</h3>
@@ -433,6 +535,15 @@
 	}
 	.parola small {
 		font-size: 0.8rem;
+	}
+	.parola-letta {
+		border-radius: 0.25rem;
+		padding: 0.1rem 0.25rem;
+	}
+	.parola-letta.attiva,
+	.parola.parlata {
+		background: #bbdefb;
+		outline: 2px solid #64b5f6;
 	}
 	.legenda {
 		color: #555;

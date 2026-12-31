@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy, onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import {
 		grammarExercises,
@@ -13,11 +14,77 @@
 		HARPER_WASM_MB
 	} from '../../../lib/harper';
 	import type { GrammarIssue, GrammarSuggestion } from '../../../lib/harper';
+	import { SpeechPlayer, speechUnsupportedReason, wordSpans } from '../../../lib/speech';
 
 	type HarperPhase = 'idle' | 'loading' | 'ready' | 'error';
 
 	let harperPhase = $state<HarperPhase>('idle');
 	let harperError = $state<string | null>(null);
+
+	// Ascolto della frase corretta con la voce di sistema.
+	let speaker: SpeechPlayer | null = null;
+	let speakingExId = $state<string | null>(null);
+	let speakingWord = $state<number | null>(null);
+	let speakingLoadingId = $state<string | null>(null);
+	let speechError = $state<string | null>(null);
+	let speechErrorId = $state<string | null>(null);
+	let speechSupported = $state(true);
+
+	onMount(() => {
+		const reason = speechUnsupportedReason();
+		if (reason) {
+			speechSupported = false;
+			speechError = reason;
+		}
+	});
+
+	onDestroy(() => {
+		speaker?.stop();
+	});
+
+	function stopListening() {
+		speaker?.stop();
+		speakingExId = null;
+		speakingWord = null;
+	}
+
+	/** Legge la frase corretta dell'esercizio con la voce di sistema. */
+	async function listenCorrect(ex: GrammarExercise) {
+		if (speakingExId === ex.id) {
+			stopListening();
+			return;
+		}
+		stopListening();
+		speechError = null;
+		speechErrorId = null;
+		speakingLoadingId = ex.id;
+		try {
+			speaker ??= new SpeechPlayer();
+			await speaker.speak(ex.correct, {
+				onWord: (i) => {
+					speakingWord = i;
+				},
+				onEnd: () => {
+					speakingExId = null;
+					speakingWord = null;
+				},
+				onError: (m) => {
+					speechError = m;
+					speechErrorId = ex.id;
+					speakingExId = null;
+					speakingWord = null;
+				}
+			});
+			speakingExId = ex.id;
+		} catch (err) {
+			speechError = err instanceof Error ? err.message : 'La lettura non è partita.';
+			speechErrorId = ex.id;
+			speakingExId = null;
+			speakingWord = null;
+		} finally {
+			speakingLoadingId = null;
+		}
+	}
 
 	// Stato per esercizio: risposta, verificato, corretto, soluzione mostrata.
 	let answers = $state<Record<string, string>>(
@@ -92,6 +159,7 @@
 	}
 
 	function reset(ex: GrammarExercise) {
+		if (speakingExId === ex.id) stopListening();
 		answers[ex.id] = ex.wrong;
 		checked[ex.id] = false;
 		correct[ex.id] = false;
@@ -140,6 +208,9 @@
 {#if harperError}
 	<p class="errore" role="alert">{harperError}</p>
 {/if}
+{#if !speechSupported && speechError}
+	<p class="nota">{speechError}</p>
+{/if}
 
 {#each grammarExercises as ex, i (ex.id)}
 	<section class="esercizio" aria-label={`Esercizio ${i + 1}: ${ex.topic}`}>
@@ -184,9 +255,28 @@
 			<div class="soluzione">
 				<p>
 					<strong>Soluzione:</strong>
-					<span lang="en">{ex.correct}</span>
+					<span lang="en"
+						>{#each wordSpans(ex.correct) as w, j}<span
+								class="parola-letta {speakingExId === ex.id && speakingWord === j ? 'attiva' : ''}">{w.text}</span
+							>{' '}{/each}</span
+					>
 				</p>
 				<p>{ex.explanation}</p>
+				{#if speechSupported}
+					<button
+						onclick={() => listenCorrect(ex)}
+						disabled={speakingLoadingId !== null && speakingLoadingId !== ex.id}
+					>
+						{speakingExId === ex.id
+							? '■ Ferma l’ascolto'
+							: speakingLoadingId === ex.id
+								? 'Caricamento voce…'
+								: '▶ Ascolta la frase corretta'}
+					</button>
+				{/if}
+				{#if speechError && speechErrorId === ex.id}
+					<p class="errore" role="alert">{speechError}</p>
+				{/if}
 				{#if !ex.harperCatches}
 					<p class="nota">
 						Nota: Harper <strong>non</strong> segnala questo errore — per questo
@@ -342,5 +432,13 @@
 	.messaggio {
 		color: #555;
 		font-size: 0.95rem;
+	}
+	.parola-letta {
+		border-radius: 0.25rem;
+		padding: 0.1rem 0.25rem;
+	}
+	.parola-letta.attiva {
+		background: #bbdefb;
+		outline: 2px solid #64b5f6;
 	}
 </style>
