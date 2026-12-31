@@ -43,3 +43,24 @@ export const exercises: Exercise[] = [
 			'Parla liberamente per rispondere a una domanda o descrivere un’immagine. Vengono misurati fluidità, pause, velocità e correttezza grammaticale.'
 	}
 ];
+
+// Testi per "Leggi ad alta voce": frasi semplici, livello A2, senza numeri
+// (i numeri sono il punto debole noto di TinyASR) e senza parole rare.
+export interface ReadAloudText {
+	id: string;
+	title: string;
+	level: string;
+	text: string;
+	translation: string;
+}
+
+export const readAloudTexts: ReadAloudText[] = [
+	{
+		id: 'cat-sunny-day',
+		title: 'Il gatto e la giornata di sole',
+		level: 'A2',
+		text: 'The cat sits on the mat. It is a sunny day. I like to read books in the morning.',
+		translation:
+			'Il gatto è seduto sullo zerbino. È una giornata di sole. Mi piace leggere libri la mattina.'
+	}
+];
