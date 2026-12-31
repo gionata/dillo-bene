@@ -455,6 +455,11 @@ export class TinyAsrEngine {
 	): Promise<TranscribeResult> {
 		if (!this.loaded || !this.worker) throw new Error('Prima carica il modello.');
 		if (pcm.length < 1600) throw new Error('Registrazione troppo corta: parla per almeno un secondo.');
+		// ATTENZIONE: il buffer di pcm viene trasferito al worker (transfer list)
+		// e quindi viene "detached": dopo la postMessage pcm.length diventa 0.
+		// La durata va calcolata PRIMA del trasferimento, altrimenti il risultato
+		// mostra Durata 0.0 s e 0 parole/minuto (bug segnalato il 31 dic 2026).
+		const durationSec = pcm.length / 16000;
 		this.onTranscribeProgress = onProgress ?? null;
 		try {
 			const res = await this.callWorker(
@@ -467,7 +472,7 @@ export class TinyAsrEngine {
 				words: res.words,
 				text: res.words.map((w) => w.text).join(' '),
 				lang: res.lang,
-				durationSec: pcm.length / 16000,
+				durationSec,
 				ms: res.ms
 			};
 		} finally {
