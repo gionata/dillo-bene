@@ -4,9 +4,11 @@ Esercizi di **dizione, sintassi e grammatica inglese** per utenti italiani che i
 l'inglese. Parli ad alta voce, l'app trascrive quello che dici, ti mostra gli errori
 di pronuncia e di grammatica e te li spiega in italiano.
 
-> **Stato:** trascrizione attiva in via sperimentale (v0.2.0). L'esercizio
-> «Leggi ad alta voce» trascrive in locale con TinyASR e confronta parola per
-> parola con il testo atteso. Gli altri due esercizi non sono ancora attivi.
+> **Stato:** trascrizione e grammatica attive in via sperimentale (v0.3.0).
+> L'esercizio «Leggi ad alta voce» trascrive in locale con TinyASR e
+> confronta parola per parola con il testo atteso; gli esercizi di
+> grammatica fanno correggere 8 frasi con errori tipici italiani, con
+> controllo Harper in locale. Gli altri due esercizi non sono ancora attivi.
 
 ## Perché tutto in locale
 
@@ -63,12 +65,72 @@ Come funziona il codice (`src/lib/tinyasr.ts`, `src/lib/tinyasr-worker-source.ts
 Verificato in locale il 31 dicembre 2026 (Node, WASM + modello reali):
 caricamento modello ~400 ms, `tinyasr_version()` 10, silenzio di 2 s →
 nessuna parola, voce reale "Hello!" → `Hello!` con timestamp 0,08–0,24 s.
-**Non testato in un browser reale**: registrazione da microfono, download
-CORS da GitHub Pages e worker vanno provati sul sito live.
+**Verificato in browser reale il 31 dicembre 2026**: 19/19 parole corrette
+(100%), 116 parole/minuto, durata 9,8 s, trascrizione in 0,7 s.
 
 Per provare: apri https://gionata.github.io/dillo-bene/esercizi/leggi/,
 clicca «Scarica il modello» (circa 35 MB la prima volta, poi in cache),
 consenti il microfono, leggi il testo e clicca «Ferma e trascrivi».
+
+## Grammatica con Harper (attiva in via sperimentale, v0.3.0)
+
+Il controllo grammaticale inglese gira in locale con Harper (`harper.js`,
+WASM). Fonti verificate il 31 dicembre 2026:
+
+- Pacchetto npm ufficiale `harper.js` **3.2.0**, Apache-2.0, repo
+  https://github.com/Automattic/harper (`packages/harper.js`)
+- Docs ufficiali: https://writewithharper.com/docs/harperjs/introduction
+  (`npm install --save harper.js`, API in early access) e
+  https://writewithharper.com/docs/harperjs/node (in Node si usa
+  `LocalLinter`; in browser è consigliato `WorkerLinter`)
+- API: `new WorkerLinter({ binary, dialect: Dialect.American })`, `setup()`,
+  `lint(text, { language: 'plaintext' })` → Lint con `span()`, `message()`,
+  `lint_kind()`, `get_problem_text()`, `suggestions()` (kind 0 Replace /
+  1 Remove / 2 InsertAfter)
+
+Come funziona il codice (`src/lib/harper.ts`, `src/lib/grammar-explanations.ts`,
+`src/lib/grammar-exercises.ts`):
+
+- `harper.js` installato da npm (via ufficiale documentata): il WASM
+  (`harper_wasm_bg.wasm`, ~20,6 MB) viene emesso da Vite come asset della
+  build (nome con hash, in cache dopo il primo uso) e caricato solo al primo
+  controllo grammaticale (import dinamico + `WorkerLinter`, con ripiego su
+  `LocalLinter` se il worker non parte). Niente file grossi committati nel
+  repo, niente CDN esterno a runtime: il sito resta autocontenuto.
+- Dialetto: inglese americano. Ogni errore mostra il pezzo di testo, la
+  categoria tradotta in italiano, il messaggio originale di Harper (in
+  inglese), i suggerimenti applicabili con un clic e — quando il messaggio
+  corrisponde a un errore tipico italiano (articoli a/an, accordo
+  soggetto–verbo, do/does, verbi senza "am") — una spiegazione in italiano
+  scritta nel codice. Per gli altri errori non si inventano regole.
+- **Limite onesto, verificato con harper.js 3.2.0 in Node il 31 dicembre
+  2026 sulle stesse frasi degli esercizi**: Harper segnala la terza persona
+  ("He go"), do/does ("She don't"), a/an e "I am agree", ma **non** segnala
+  "I have 20 years old", "He can to swim", "more tall" e "I have seen him
+  yesterday". Per questi 4 casi ci sono "regole didattiche" a espressioni
+  regolari in `grammar-explanations.ts` (strette e conservative, mostrate
+  come regole didattiche, non come errori Harper) e, negli esercizi, il
+  confronto con la soluzione attesa resta il giudizio principale.
+- Dove si usa: dopo la trascrizione in «Leggi ad alta voce» (pulsante
+  «Controlla la grammatica») e nella pagina
+  `src/routes/esercizi/grammatica/` con 8 frasi da correggere per iscritto
+  (soluzione attesa, spiegazione in italiano, punteggio, Harper come secondo
+  parere con suggerimenti applicabili).
+
+Verificato in locale il 31 dicembre 2026 (Node, `LocalLinter` reale):
+0 lint su tutte le 8 frasi corrette e sul testo di lettura; 1 lint ciascuno
+sulle 4 frasi sbagliate che Harper vede; 0 lint sulle 4 che non vede
+(conferma dei flag `harperCatches` negli esercizi); controllo del testo di
+lettura in ~14 ms. Build e `svelte-check` passano (0 errori).
+**Non testato in un browser reale**: `WorkerLinter` (worker da data-URL),
+caricamento del WASM da GitHub Pages e controllo via clic vanno provati sul
+sito live.
+
+Per provare: apri https://gionata.github.io/dillo-bene/esercizi/grammatica/,
+correggi una frase e premi «Controlla» (primo caricamento di Harper: circa
+20 MB, poi in cache). Oppure, dopo una trascrizione in
+https://gionata.github.io/dillo-bene/esercizi/leggi/, premi
+«Controlla la grammatica».
 
 ## Stack
 
@@ -148,13 +210,17 @@ src/
     +layout.ts        # prerender = true, trailingSlash = 'always'
     +layout.svelte    # navigazione, favicon, manifest PWA
     +page.svelte      # home
-    esercizi/+page.svelte  # lista dei 3 esercizi MVP
-    esercizi/leggi/+page.svelte  # esercizio "Leggi ad alta voce" (TinyASR attivo)
+    esercizi/+page.svelte  # lista degli esercizi
+    esercizi/leggi/+page.svelte  # esercizio "Leggi ad alta voce" (TinyASR + Harper attivi)
+    esercizi/grammatica/+page.svelte  # esercizi di grammatica (8 frasi, Harper attivo)
   lib/
     config.ts         # lingua target (en), lingua interfaccia (it), esercizi, testi lettura
     tinyasr.ts        # engine TinyASR: download/cache, registrazione 16 kHz, worker
     tinyasr-worker-source.ts  # worker WASM TinyASR (adattato dalla demo ufficiale)
     compare.ts        # confronto parola per parola, punteggio, parole/minuto
+    harper.ts         # controllo grammaticale Harper in locale (WorkerLinter + ripiego LocalLinter)
+    grammar-explanations.ts  # spiegazioni in italiano + regole didattiche per errori che Harper non vede
+    grammar-exercises.ts  # 8 esercizi di grammatica (frase sbagliata, soluzione, spiegazione)
 static/
   .htaccess           # MIME wasm, cache, COOP/COEP (solo hosting PHP)
   .nojekyll           # disattiva Jekyll su GitHub Pages
@@ -166,9 +232,10 @@ vite.config.ts        # adapter-static + paths.base (BASE_PATH)
 
 ## Esercizi (MVP)
 
-1. **Leggi ad alta voce** — testo noto, confronto parola per parola con la trascrizione.
-2. **Ripeti dopo il modello** — shadowing di frasi di esempio.
-3. **Rispondi a un prompt** — parlato libero, fluidità e grammatica.
+1. **Leggi ad alta voce** — testo noto, confronto parola per parola con la trascrizione, controllo grammaticale Harper.
+2. **Esercizi di grammatica** — 8 frasi con errori tipici italiani da correggere per iscritto, con soluzione, spiegazione in italiano e controllo Harper.
+3. **Ripeti dopo il modello** — shadowing di frasi di esempio.
+4. **Rispondi a un prompt** — parlato libero, fluidità e grammatica.
 
 ## Licenza
 

@@ -11,6 +11,14 @@
 	import type { LoadProgress, TranscribeResult } from '../../../lib/tinyasr';
 	import { compareWords, wordsPerMinute } from '../../../lib/compare';
 	import type { Comparison } from '../../../lib/compare';
+	import {
+		applySuggestion,
+		checkGrammar,
+		harperUnsupportedReason,
+		loadHarper,
+		HARPER_WASM_MB
+	} from '../../../lib/harper';
+	import type { GrammarIssue, GrammarSuggestion } from '../../../lib/harper';
 
 	const text = readAloudTexts[0];
 
@@ -23,6 +31,13 @@
 	let elapsed = $state(0);
 	let result = $state<TranscribeResult | null>(null);
 	let comparison = $state<Comparison | null>(null);
+
+	// Grammatica Harper sulla trascrizione.
+	type HarperPhase = 'idle' | 'loading' | 'ready' | 'error';
+	let harperPhase = $state<HarperPhase>('idle');
+	let harperError = $state<string | null>(null);
+	let harperIssues = $state<GrammarIssue[] | null>(null);
+	let harperMs = $state(0);
 
 	let engine: TinyAsrEngine | null = null;
 	let recorder: Recorder | null = null;
@@ -119,7 +134,51 @@
 		comparison = null;
 		transcribeDone = 0;
 		elapsed = 0;
+		harperPhase = 'idle';
+		harperError = null;
+		harperIssues = null;
 		phase = 'ready';
+	}
+
+	async function checkHarper() {
+		if (!result) return;
+		const unsupported = harperUnsupportedReason();
+		if (unsupported) {
+			harperPhase = 'error';
+			harperError = unsupported;
+			return;
+		}
+		harperPhase = 'loading';
+		harperError = null;
+		harperIssues = null;
+		try {
+			await loadHarper();
+			const t0 = performance.now();
+			harperIssues = await checkGrammar(result.text);
+			harperMs = performance.now() - t0;
+			harperPhase = 'ready';
+		} catch (err) {
+			harperPhase = 'error';
+			harperError =
+				err instanceof Error
+					? `Controllo grammaticale fallito: ${err.message}`
+					: 'Controllo grammaticale fallito.';
+		}
+	}
+
+	function applyHarperSuggestion(issue: GrammarIssue, suggestion: GrammarSuggestion) {
+		if (!result) return;
+		const fixed = applySuggestion(result.text, issue, suggestion);
+		result = { ...result, text: fixed };
+		// Le posizioni degli altri errori si riferivano al testo di prima.
+		harperIssues = null;
+		harperPhase = 'idle';
+	}
+
+	function harperSuggestionLabel(s: GrammarSuggestion): string {
+		if (s.kind === 'remove') return 'Rimuovi';
+		if (s.kind === 'insert') return `Aggiungi «${s.text}»`;
+		return `Sostituisci con «${s.text}»`;
 	}
 
 	function formatSeconds(s: number): string {
@@ -228,6 +287,66 @@
 			{/if}
 		{/if}
 
+		<h3>Grammatica (Harper, in locale)</h3>
+		{#if harperPhase === 'idle'}
+			<p>
+				Controlla la grammatica di quello che hai detto con Harper, sempre sul
+				tuo dispositivo.
+			</p>
+			<button onclick={checkHarper}>Controlla la grammatica</button>
+		{:else if harperPhase === 'loading'}
+			<p>Caricamento di Harper in corso… (circa {HARPER_WASM_MB} MB la prima volta, poi in cache)</p>
+			<progress></progress>
+		{:else if harperPhase === 'error' && harperError}
+			<p class="errore" role="alert">{harperError}</p>
+			<button onclick={checkHarper}>Riprova il controllo grammaticale</button>
+		{:else if harperPhase === 'ready' && harperIssues !== null}
+			{#if harperIssues.length === 0}
+				<p>
+					Harper non trova errori di grammatica nella trascrizione (controllo in
+					{(harperMs / 1000).toFixed(1)} s). Attenzione: Harper non vede tutti gli
+					errori, e un errore di trascrizione può nascondere un errore di grammatica.
+				</p>
+			{:else}
+				<p>Harper ha trovato {harperIssues.length} {harperIssues.length === 1 ? 'errore' : 'errori'}:</p>
+				<ul class="errori">
+					{#each harperIssues as issue (issue.start + '-' + issue.end + '-' + issue.problem)}
+						<li>
+							<p>
+								<strong lang="en">«{issue.problem}»</strong>
+								— {issue.kindLabel}
+								{#if issue.source === 'regola'}(regola didattica){/if}
+							</p>
+							{#if issue.source === 'harper'}
+								<p class="messaggio">
+									Harper (in inglese): <span lang="en">{issue.message}</span>
+								</p>
+							{/if}
+							{#if issue.explanation}
+								<p>
+									<strong>{issue.explanation.title}.</strong>
+									{issue.explanation.text}
+								</p>
+							{/if}
+							{#if issue.suggestions.length > 0}
+								<div class="azioni">
+									{#each issue.suggestions as sug (sug.kind + sug.text)}
+										<button onclick={() => applyHarperSuggestion(issue, sug)}>
+											{harperSuggestionLabel(sug)}
+										</button>
+									{/each}
+								</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				<p class="nota">
+					Se hai applicato un suggerimento, la trascrizione qui sopra è cambiata:
+					premi di nuovo «Controlla la grammatica» per ricontrollarla.
+				</p>
+			{/if}
+		{/if}
+
 		<button class="primary" onclick={retry}>Riprova con lo stesso testo</button>
 	</section>
 	<p class="nota">
@@ -318,6 +437,22 @@
 	.legenda {
 		color: #555;
 		font-size: 0.9rem;
+	}
+	.errori {
+		padding-left: 1.25rem;
+	}
+	.errori li {
+		margin: 0.75rem 0;
+	}
+	.messaggio {
+		color: #555;
+		font-size: 0.95rem;
+	}
+	.azioni {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin: 0.5rem 0;
 	}
 	.nota {
 		color: #555;

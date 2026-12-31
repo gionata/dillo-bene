@@ -45,10 +45,12 @@
 </p>
 
 <p class="stato">
-	<strong>Stato:</strong> trascrizione attiva in via sperimentale. L'esercizio
+	<strong>Stato:</strong> trascrizione e grammatica attive in via sperimentale. L'esercizio
 	<a href={resolve('/esercizi/leggi')}>«Leggi ad alta voce»</a> usa TinyASR in locale
-	(modello inglese, circa 32 MB al primo uso, poi in cache). Gli altri esercizi
-	arriveranno dopo.
+	(modello inglese, circa 32 MB al primo uso, poi in cache) e Harper in locale per la
+	grammatica (circa 20 MB al primo uso, poi in cache). Gli
+	<a href={resolve('/esercizi/grammatica')}>esercizi di grammatica</a> sono otto frasi
+	da correggere, con spiegazioni in italiano.
 </p>
 
 <style>
