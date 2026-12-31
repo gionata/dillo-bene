@@ -1,6 +1,6 @@
 {
 	"name": "dillo-bene",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Esercizi di dizione, sintassi e grammatica inglese per utenti italiani. Sito statico, elaborazione in locale (TinyASR + Harper via WebAssembly).",
 	"license": "Apache-2.0",
 	"repository": {
@@ -30,5 +30,8 @@
 		"svelte-check": "^4.8.1",
 		"typescript": "^6.0.3",
 		"vite": "^8.4.5"
+	},
+	"dependencies": {
+		"harper.js": "^3.2.0"
 	}
 }
