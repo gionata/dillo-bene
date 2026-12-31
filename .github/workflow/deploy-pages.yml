@@ -1,0 +1,60 @@
+# Deploy del sito statico su GitHub Pages.
+# Si attiva a ogni push su main (e manualmente da Actions).
+# Prima di usarlo, in Settings > Pages del repository, impostare
+# Source su "GitHub Actions".
+#
+# Nota sulle versioni: upload-pages-artifact@v5 con include-hidden-files
+# serve perché build/ contiene file nascosti (.nojekyll, .htaccess);
+# dalla v4 in poi i file nascosti sono esclusi di default, e senza
+# .nojekyll Jekyll di Pages ignorerebbe la cartella _app/ e il sito
+# resterebbe bianco.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Un solo deploy alla volta; le esecuzioni in coda aspettano.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build (base /dillo-bene per GitHub Pages)
+        run: npm run build
+        env:
+          BASE_PATH: /dillo-bene
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: build
+          include-hidden-files: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
