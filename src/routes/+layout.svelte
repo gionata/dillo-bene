@@ -25,8 +25,8 @@
 
 <footer>
 	<p>
-		{appName} — scaffold iniziale. L'audio resta sul tuo dispositivo:
-		nessuna registrazione viene inviata a un server.
+		{appName} — l'audio resta sul tuo dispositivo: nessuna registrazione viene
+		inviata a un server.
 	</p>
 </footer>
 

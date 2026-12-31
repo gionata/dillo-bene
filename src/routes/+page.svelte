@@ -45,8 +45,10 @@
 </p>
 
 <p class="stato">
-	<strong>Stato:</strong> scaffold iniziale. La trascrizione e gli esercizi non sono
-	ancora attivi: questa versione è solo la struttura del progetto.
+	<strong>Stato:</strong> trascrizione attiva in via sperimentale. L'esercizio
+	<a href={resolve('/esercizi/leggi')}>«Leggi ad alta voce»</a> usa TinyASR in locale
+	(modello inglese, circa 32 MB al primo uso, poi in cache). Gli altri esercizi
+	arriveranno dopo.
 </p>
 
 <style>

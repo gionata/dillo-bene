@@ -19,7 +19,12 @@
 		<li>
 			<h2>{exercise.title}</h2>
 			<p>{exercise.description}</p>
-			<p><em>In arrivo</em> — non ancora attivo in questo scaffold.</p>
+			{#if exercise.id === 'read-aloud'}
+				<p><a href={resolve('/esercizi/leggi')}>Apri l'esercizio →</a></p>
+				<p><em>Attivo in via sperimentale</em> — trascrizione TinyASR in locale.</p>
+			{:else}
+				<p><em>In arrivo</em> — non ancora attivo.</p>
+			{/if}
 		</li>
 	{/each}
 </ul>
