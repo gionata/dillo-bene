@@ -4,8 +4,9 @@ Esercizi di **dizione, sintassi e grammatica inglese** per utenti italiani che i
 l'inglese. Parli ad alta voce, l'app trascrive quello che dici, ti mostra gli errori
 di pronuncia e di grammatica e te li spiega in italiano.
 
-> **Stato:** scaffold iniziale (v0.1.0). La struttura del progetto c'è, la trascrizione
-> e gli esercizi non sono ancora attivi.
+> **Stato:** trascrizione attiva in via sperimentale (v0.2.0). L'esercizio
+> «Leggi ad alta voce» trascrive in locale con TinyASR e confronta parola per
+> parola con il testo atteso. Gli altri due esercizi non sono ancora attivi.
 
 ## Perché tutto in locale
 
@@ -13,6 +14,61 @@ di pronuncia e di grammatica e te li spiega in italiano.
   hosting PHP. L'elaborazione avviene sul dispositivo dell'utente.
 - **Privacy:** l'audio non lascia mai il telefono o il PC.
 - **Costo quasi zero:** niente server da mantenere per ogni trascrizione.
+
+## Trascrizione con TinyASR (attiva in via sperimentale)
+
+L'esercizio «Leggi ad alta voce» (`src/routes/esercizi/leggi/`) registra dal
+microfono, trascrive in locale e confronta parola per parola con il testo atteso.
+
+**Non esiste un pacchetto npm ufficiale per il web**: l'API usata è il WASM
+della demo ufficiale di TinyASR + l'API C v10 (`include/tinyasr.h`).
+Fonti verificate il 31 dicembre 2026:
+
+- Repo: https://github.com/dkaraush/tinyasr (Apache-2.0, commit `c2e03f2`)
+- Demo ufficiale: https://dkaraush.github.io/tinyasr/web/ — il file
+  `web/index.html` è l'implementazione web di riferimento (worker, WASM
+  single-thread e multithread, `tinyasr_file_*`, ricampionamento a 16 kHz)
+- Modelli: https://huggingface.co/TelegramMessenger/TinyASR (Apache-2.0)
+
+File scaricati a runtime (mai committati nel repo), con progresso e Cache API:
+
+| File | URL | Peso |
+| --- | --- | --- |
+| `tinyasr-relaxed.wasm` (fallback `tinyasr.wasm`) | `https://dkaraush.github.io/tinyasr/web/` | ~0,9 MB |
+| `silero_vad.onnx.gz` (obbligatorio per `tinyasr_load`) | `.../TelegramMessenger/TinyASR/resolve/main/models/` | ~1,9 MB |
+| `en-es-it-pt.tzf.gz` | `.../TelegramMessenger/TinyASR/resolve/main/models/` | ~32,2 MB |
+
+Il pacchetto `en-es-it-pt` contiene le lingue `en, es, it, pt` (verificato in
+locale con `tinyasr_lang_count` il 31 dicembre 2026): per l'inglese si usa
+la lingua `en` di questo pacchetto, che serve anche per la futura app
+spagnola. Nota: la demo ufficiale usa invece `en-ru-uk` per l'inglese
+(è il pacchetto con il benchmark inglese pubblicato, WER 7,8% su FLEURS);
+se `en` su `en-es-it-pt` dovesse dare problemi, il fallback è cambiare
+`TINYASR_MODEL_FILE` in `src/lib/tinyasr.ts` in `en-ru-uk.tzf`.
+
+Come funziona il codice (`src/lib/tinyasr.ts`, `src/lib/tinyasr-worker-source.ts`,
+`src/lib/compare.ts`):
+
+- registrazione con `getUserMedia` (audio grezzo, senza echo cancellation /
+  soppressione rumore / AGC) e ricampionamento a 16 kHz mono in un
+  AudioWorklet (stesso algoritmo della demo ufficiale);
+- trascrizione in un Web Worker (WASM a **singolo thread**: GitHub Pages non
+  può impostare COOP/COEP, quindi niente SharedArrayBuffer), in modalità
+  "file" (`tinyasr_file_new/push/next/finish`), beam di default (4);
+- confronto parola per parola con edit distance (`compareWords`): corrette /
+  sostituite / omesse / aggiunte, punteggio %, parole al minuto e durata;
+- niente "context biasing" con il testo atteso: spingerebbe il modello a
+  sentire le parole attese anche quando sono dette male.
+
+Verificato in locale il 31 dicembre 2026 (Node, WASM + modello reali):
+caricamento modello ~400 ms, `tinyasr_version()` 10, silenzio di 2 s →
+nessuna parola, voce reale "Hello!" → `Hello!` con timestamp 0,08–0,24 s.
+**Non testato in un browser reale**: registrazione da microfono, download
+CORS da GitHub Pages e worker vanno provati sul sito live.
+
+Per provare: apri https://gionata.github.io/dillo-bene/esercizi/leggi/,
+clicca «Scarica il modello» (circa 35 MB la prima volta, poi in cache),
+consenti il microfono, leggi il testo e clicca «Ferma e trascrivi».
 
 ## Stack
 
@@ -92,9 +148,13 @@ src/
     +layout.ts        # prerender = true, trailingSlash = 'always'
     +layout.svelte    # navigazione, favicon, manifest PWA
     +page.svelte      # home
-    esercizi/+page.svelte  # placeholder dei 3 esercizi MVP
+    esercizi/+page.svelte  # lista dei 3 esercizi MVP
+    esercizi/leggi/+page.svelte  # esercizio "Leggi ad alta voce" (TinyASR attivo)
   lib/
-    config.ts         # lingua target (en), lingua interfaccia (it), esercizi
+    config.ts         # lingua target (en), lingua interfaccia (it), esercizi, testi lettura
+    tinyasr.ts        # engine TinyASR: download/cache, registrazione 16 kHz, worker
+    tinyasr-worker-source.ts  # worker WASM TinyASR (adattato dalla demo ufficiale)
+    compare.ts        # confronto parola per parola, punteggio, parole/minuto
 static/
   .htaccess           # MIME wasm, cache, COOP/COEP (solo hosting PHP)
   .nojekyll           # disattiva Jekyll su GitHub Pages
