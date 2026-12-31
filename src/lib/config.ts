@@ -18,7 +18,7 @@ export const uiLangName = 'italiano';
 
 // Tipi di esercizio dell'MVP.
 export interface Exercise {
-	id: 'read-aloud' | 'shadowing' | 'free-speaking';
+	id: 'read-aloud' | 'shadowing' | 'free-speaking' | 'grammar';
 	title: string;
 	description: string;
 }
@@ -29,6 +29,12 @@ export const exercises: Exercise[] = [
 		title: 'Leggi ad alta voce',
 		description:
 			'Leggi un testo noto ad alta voce. La trascrizione viene confrontata parola per parola con il testo atteso: omissioni, sostituzioni e aggiunte vengono evidenziate.'
+	},
+	{
+		id: 'grammar',
+		title: 'Esercizi di grammatica',
+		description:
+			'Otto frasi in inglese con errori tipici di chi parla italiano, da correggere per iscritto. Confronto con la soluzione attesa, spiegazione in italiano e controllo Harper in locale.'
 	},
 	{
 		id: 'shadowing',
