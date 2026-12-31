@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { appName, targetLangName, uiLangName } from '../lib/config';
 </script>
 
@@ -40,7 +41,7 @@
 </p>
 
 <p>
-	<a href="/esercizi/">Vai agli esercizi →</a>
+	<a href={resolve('/esercizi')}>Vai agli esercizi →</a>
 </p>
 
 <p class="stato">

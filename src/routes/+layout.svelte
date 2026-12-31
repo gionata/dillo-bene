@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { asset, resolve } from '$app/paths';
 	import { appName } from '../lib/config';
 	import type { LayoutProps } from './$types';
 
@@ -6,15 +7,15 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-	<link rel="manifest" href="/manifest.webmanifest" />
+	<link rel="icon" href={asset('favicon.svg')} type="image/svg+xml" />
+	<link rel="manifest" href={asset('manifest.webmanifest')} />
 	<meta name="theme-color" content="#0b6e4f" />
 </svelte:head>
 
 <header>
 	<nav>
-		<a href="/" class="logo">{appName}</a>
-		<a href="/esercizi/">Esercizi</a>
+		<a href={resolve('/')} class="logo">{appName}</a>
+		<a href={resolve('/esercizi')}>Esercizi</a>
 	</nav>
 </header>
 

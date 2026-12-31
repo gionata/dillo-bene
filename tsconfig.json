@@ -1,7 +1,12 @@
 {
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
-		"strict": true
+		"strict": true,
+		// "node" serve a vite.config.ts (process.env); "$app/types" è
+		// quello che il tsconfig generato di SvelteKit imposta di default
+		// e va mantenuto esplicitamente perché "types" sostituisce,
+		// non aggiunge, quello della config estesa.
+		"types": ["node", "$app/types"]
 	},
 	"include": ["src", "vite.config.ts"]
 }

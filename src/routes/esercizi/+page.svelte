@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { exercises } from '../../lib/config';
 </script>
 
@@ -23,4 +24,4 @@
 	{/each}
 </ul>
 
-<p><a href="/">← Torna alla home</a></p>
+<p><a href={resolve('/')}>← Torna alla home</a></p>
