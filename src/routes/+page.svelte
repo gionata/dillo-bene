@@ -30,6 +30,11 @@
 		gira anch'esso sul dispositivo.
 	</li>
 	<li>
+		<strong>Ascolto del modello:</strong> la pronuncia corretta si può ascoltare
+		con la voce del dispositivo, prima di parlare e dopo, per confrontarla
+		con la propria.
+	</li>
+	<li>
 		<strong>Spiegazioni in italiano:</strong> gli errori tipici di chi parla italiano
 		— articoli, preposizioni, <em>do/does</em>, present perfect — spiegati in italiano.
 	</li>

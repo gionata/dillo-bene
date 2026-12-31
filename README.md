@@ -4,11 +4,12 @@ Esercizi di **dizione, sintassi e grammatica inglese** per utenti italiani che i
 l'inglese. Parli ad alta voce, l'app trascrive quello che dici, ti mostra gli errori
 di pronuncia e di grammatica e te li spiega in italiano.
 
-> **Stato:** trascrizione e grammatica attive in via sperimentale (v0.3.0).
+> **Stato:** trascrizione, grammatica e ascolto del modello attivi in via sperimentale (v0.4.0).
 > L'esercizio «Leggi ad alta voce» trascrive in locale con TinyASR e
 > confronta parola per parola con il testo atteso; gli esercizi di
 > grammatica fanno correggere 8 frasi con errori tipici italiani, con
-> controllo Harper in locale. Gli altri due esercizi non sono ancora attivi.
+> controllo Harper in locale. La pronuncia corretta si ascolta con la
+> voce di sistema del dispositivo, prima di parlare e dopo. Gli altri due esercizi non sono ancora attivi.
 
 ## Perché tutto in locale
 
@@ -132,6 +133,43 @@ correggi una frase e premi «Controlla» (primo caricamento di Harper: circa
 https://gionata.github.io/dillo-bene/esercizi/leggi/, premi
 «Controlla la grammatica».
 
+## Ascolto del modello con la voce di sistema (attivo in via sperimentale, v0.4.0)
+
+La pronuncia corretta si ascolta con la sintesi vocale del dispositivo
+(Web Speech API, `window.speechSynthesis`): nessuna registrazione, nessun
+download di modelli, nessun invio a server, nessun autoplay — la lettura
+parte solo dal pulsante e si ferma quando si cambia pagina, si distrugge
+il componente o si inizia una registrazione.
+
+Come funziona il codice (`src/lib/speech.ts`):
+
+- voce inglese, preferenza en-US, ripiego en-GB e poi qualsiasi altra voce
+  inglese disponibile (`pickEnglishVoice`); se non c'è nessuna voce
+  inglese sul dispositivo, lo dice in italiano invece di leggere con una
+  voce sbagliata; se il browser non supporta la sintesi vocale, i pulsanti
+  non compaiono e viene mostrata una spiegazione;
+- velocità 0.88 (leggermente rallentata per chi impara), pitch 1;
+- le voci si caricano in modo asincrono (`voiceschanged`): la prima
+  lettura attende che siano pronte, con un timeout di 2 s;
+- evidenziazione parola per parola tramite gli eventi `boundary` di
+  `SpeechSynthesisUtterance` (`wordIndexAtChar`): se il browser non li
+  emette, l'ascolto funziona comunque senza evidenziazione;
+- il pulsante diventa «Ferma l'ascolto» mentre parla.
+- Dove si usa: in «Leggi ad alta voce» prima («Ascolta il modello»,
+  accanto al testo) e dopo la trascrizione («Ascolta come si dice»,
+  sotto il risultato — legge sempre il testo atteso, mai la trascrizione
+  dell'utente), con la parola pronunciata evidenziata nel testo e nel
+  confronto; negli esercizi di grammatica, nella soluzione («Ascolta la
+  frase corretta»).
+
+Limite onesto: la qualità della voce dipende dalle voci installate sul
+dispositivo (su Android, dalle voci di Google TTS o del produttore).
+**Non testato in un browser reale**: la sintesi vocale dipende dalle
+voci del dispositivo e non è testabile da qui — vanno provati sul sito
+live la voce scelta, la velocità e l'evidenziazione parola per parola
+(su Chrome/Android gli eventi `boundary` di parola a volte non arrivano:
+in quel caso l'ascolto funziona, ma senza evidenziazione).
+
 ## Stack
 
 | Livello | Scelta |
@@ -221,6 +259,7 @@ src/
     harper.ts         # controllo grammaticale Harper in locale (WorkerLinter + ripiego LocalLinter)
     grammar-explanations.ts  # spiegazioni in italiano + regole didattiche per errori che Harper non vede
     grammar-exercises.ts  # 8 esercizi di grammatica (frase sbagliata, soluzione, spiegazione)
+    speech.ts         # ascolto del modello con la voce di sistema (speechSynthesis, en-US, 0.88x)
 static/
   .htaccess           # MIME wasm, cache, COOP/COEP (solo hosting PHP)
   .nojekyll           # disattiva Jekyll su GitHub Pages
@@ -232,8 +271,8 @@ vite.config.ts        # adapter-static + paths.base (BASE_PATH)
 
 ## Esercizi (MVP)
 
-1. **Leggi ad alta voce** — testo noto, confronto parola per parola con la trascrizione, controllo grammaticale Harper.
-2. **Esercizi di grammatica** — 8 frasi con errori tipici italiani da correggere per iscritto, con soluzione, spiegazione in italiano e controllo Harper.
+1. **Leggi ad alta voce** — testo noto, confronto parola per parola con la trascrizione, controllo grammaticale Harper, ascolto del modello con la voce di sistema prima e dopo.
+2. **Esercizi di grammatica** — 8 frasi con errori tipici italiani da correggere per iscritto, con soluzione, spiegazione in italiano, controllo Harper e ascolto della frase corretta.
 3. **Ripeti dopo il modello** — shadowing di frasi di esempio.
 4. **Rispondi a un prompt** — parlato libero, fluidità e grammatica.
 
