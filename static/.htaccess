@@ -1,0 +1,33 @@
+# Dillo Bene — .htaccess per hosting statico (es. spazio PHP / Apache)
+# Copiato in build/ con il resto dei file statici.
+
+# --- MIME type per WebAssembly (obbligatorio per TinyASR e Harper) ---
+AddType application/wasm .wasm
+
+# --- Cache ---
+# Modelli e WASM: file grossi (~30 MB il modello TinyASR), cambiano solo
+# quando cambia versione. Cache lunga, invalidata dal nome/versione del file.
+<FilesMatch "\.(wasm|tzf|gz|onnx|tpar|bin)$">
+	Header set Cache-Control "public, max-age=31536000, immutable"
+</FilesMatch>
+# HTML e manifest: sempre freschi, così gli aggiornamenti arrivano subito.
+<FilesMatch "\.(html|webmanifest)$">
+	Header set Cache-Control "public, max-age=0, must-revalidate"
+</FilesMatch>
+
+# --- WASM multithread (COOP / COEP) ---
+# Il multithread WebAssembly richiede l'isolamento cross-origin
+# (SharedArrayBuffer). Se il tuo hosting permette questi header, decommenta
+# le tre righe qui sotto: TinyASR userà la build multithread, più veloce.
+# Se non li permette, lascia commentato: l'app usa il fallback WASM
+# a singolo thread, più lento ma sufficiente (ancora molte volte il tempo reale).
+# Header set Cross-Origin-Opener-Policy "same-origin"
+# Header set Cross-Origin-Embedder-Policy "require-corp"
+# Header set Cross-Origin-Resource-Policy "same-origin"
+
+# --- HTTPS ---
+# Il microfono (getUserMedia) richiede un contesto sicuro: il sito deve
+# essere servito in HTTPS. Se l'hosting lo supporta, forza il redirect:
+# RewriteEngine On
+# RewriteCond %{HTTPS} off
+# RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
